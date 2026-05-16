@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FuelPlan">
+<meta name="theme-color" content="#ffb000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>MQ-9 Fuel Planner</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+:root {
+  --bg-0:#0a0d0e; --bg-1:#10151a; --bg-2:#161d25;
+  --line:#2a3642; --line-hot:#3d5468;
+  --text:#cfd8dc; --text-dim:#6b7a85;
+  --amber:#ffb000; --cyan:#00e5ff; --green:#39ff7a; --red:#ff3b3b;
+}
+html,body { height:100%; overflow:hidden; }
+body { background:var(--bg-0); color:var(--text); font-family:"Courier New",ui-monospace,monospace; font-size:13px; display:flex; flex-direction:column; }
+
+#statusbar { background:var(--bg-1); border-bottom:1px solid var(--line-hot); padding:10px 16px; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; padding-top:calc(10px + env(safe-area-inset-top,0px)); }
+.sb-title { font-size:11px; letter-spacing:0.2em; color:var(--amber); font-weight:700; }
+.sb-sub   { font-size:9px;  letter-spacing:0.15em; color:var(--text-dim); margin-top:2px; }
+.sb-right { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+#status-badge { font-size:12px; font-weight:700; letter-spacing:0.15em; color:var(--green); }
+#clock { font-size:10px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+
+#io-bar { display:flex; gap:8px; align-items:center; padding:7px 12px; background:var(--bg-2); border-bottom:1px solid var(--line); flex-shrink:0; }
+#io-bar .io-lbl { font-size:9px; color:var(--text-dim); letter-spacing:0.15em; text-transform:uppercase; }
+#save-toast { font-size:9px; color:var(--green); opacity:0; transition:opacity 0.3s; letter-spacing:0.1em; }
+
+#nav { display:flex; background:var(--bg-1); border-bottom:1px solid var(--line); flex-shrink:0; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.nav-btn { flex:1; min-width:50px; padding:10px 2px; font-size:8px; letter-spacing:0.1em; text-transform:uppercase; background:transparent; color:var(--text-dim); border:none; border-bottom:2px solid transparent; cursor:pointer; font-family:inherit; white-space:nowrap; }
+.nav-btn.active { color:var(--amber); border-bottom-color:var(--amber); }
+
+#content { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:12px 12px calc(16px + env(safe-area-inset-bottom,0px)); }
+.screen { display:none; }
+.screen.active { display:block; }
+
+.card { background:var(--bg-1); border:1px solid var(--line); margin-bottom:10px; overflow:hidden; }
+.card-hd { display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:var(--bg-2); border-bottom:1px solid var(--line); font-size:9px; letter-spacing:0.2em; text-transform:uppercase; color:var(--text-dim); cursor:pointer; user-select:none; gap:8px; }
+.chevron { transition:transform 0.2s; font-size:10px; flex-shrink:0; }
+.collapsed .chevron { transform:rotate(-90deg); }
+.card-body { padding:12px; }
+.card-body.hidden { display:none; }
+
+.rg { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+.rc { text-align:center; }
+.rl { font-size:9px; letter-spacing:0.18em; color:var(--text-dim); margin-bottom:2px; text-transform:uppercase; }
+.rv { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1; }
+.rs { font-size:9px; color:var(--text-dim); margin-top:2px; }
+
+.push-block { text-align:center; padding:8px 0; }
+.push-val { font-size:50px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1; }
+.push-sub { font-size:10px; color:var(--text-dim); margin-top:4px; }
+
+.ml { display:flex; flex-direction:column; }
+.mr { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px solid rgba(255,255,255,0.04); font-size:12px; }
+.mr:last-child { border-bottom:none; }
+.mk { color:var(--text-dim); font-size:10px; letter-spacing:0.1em; text-transform:uppercase; }
+.mv { font-weight:600; font-variant-numeric:tabular-nums; }
+
+.sr { margin-bottom:14px; }
+.sh { display:flex; justify-content:space-between; margin-bottom:6px; }
+.sl { font-size:10px; color:var(--text-dim); letter-spacing:0.12em; text-transform:uppercase; }
+.sv { font-size:13px; font-weight:700; color:var(--amber); font-variant-numeric:tabular-nums; }
+input[type="range"] { -webkit-appearance:none; width:100%; height:6px; background:var(--bg-0); border:1px solid var(--line); outline:none; border-radius:0; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; background:var(--amber); border-radius:0; cursor:pointer; margin-top:-8px; }
+
+.fld { margin-bottom:12px; }
+.fld label { display:block; font-size:10px; letter-spacing:0.12em; color:var(--text-dim); margin-bottom:4px; text-transform:uppercase; }
+.fld input[type="number"],.fld input[type="text"] { width:100%; background:var(--bg-0); border:1px solid var(--line); color:var(--amber); font-family:inherit; font-size:16px; padding:10px 12px; outline:none; border-radius:0; -webkit-appearance:none; }
+.fld input:focus { border-color:var(--cyan); }
+.fld select { width:100%; background:var(--bg-0); border:1px solid var(--line); color:var(--cyan); font-family:inherit; font-size:14px; padding:10px 12px; outline:none; border-radius:0; -webkit-appearance:none; }
+.fld select:focus { border-color:var(--cyan); }
+
+.pbadge { display:inline-block; padding:2px 8px; font-size:9px; letter-spacing:0.12em; font-weight:700; flex-shrink:0; }
+.p-range { background:rgba(0,229,255,0.1); color:var(--cyan);  border:1px solid var(--cyan); }
+.p-end   { background:rgba(57,255,122,0.1); color:var(--green); border:1px solid var(--green); }
+.p-spd   { background:rgba(255,176,0,0.1);  color:var(--amber); border:1px solid var(--amber); }
+
+.wt-box { background:var(--bg-0); border:1px solid var(--line); padding:10px 12px; margin-bottom:10px; }
+.wtr { display:flex; justify-content:space-between; font-size:11px; padding:3px 0; }
+.wtk { color:var(--text-dim); font-size:10px; letter-spacing:0.1em; text-transform:uppercase; }
+
+.tl-ph { padding:10px 12px; border-left:3px solid var(--text-dim); margin-bottom:8px; background:var(--bg-0); }
+.tl-lbl { font-size:9px; letter-spacing:0.18em; font-weight:700; margin-bottom:5px; text-transform:uppercase; display:flex; justify-content:space-between; align-items:center; }
+.tl-g { display:grid; grid-template-columns:1fr 1fr; gap:3px; font-size:11px; }
+.tl-k { color:var(--text-dim); }
+.tl-tot { padding:10px 12px; background:rgba(255,176,0,0.06); border:1px solid var(--amber); margin-top:4px; }
+.tl-tr { display:flex; justify-content:space-between; font-size:11px; padding:3px 0; }
+
+.sec { font-size:9px; letter-spacing:0.22em; color:var(--amber); margin:14px 0 8px; text-transform:uppercase; }
+.note { font-size:10px; color:var(--text-dim); line-height:1.6; padding:10px; background:var(--bg-1); border:1px dashed var(--line); margin-top:8px; }
+
+.tbl-hd { font-size:9px; color:var(--text-dim); letter-spacing:0.15em; margin:14px 0 6px; text-transform:uppercase; padding-bottom:3px; border-bottom:1px solid var(--line); }
+.tbl-hd:first-child { margin-top:0; }
+.tbl-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+table { border-collapse:collapse; font-size:11px; white-space:nowrap; }
+td,th { padding:5px 6px; text-align:right; border:1px solid var(--line); }
+th { background:var(--bg-2); color:var(--text-dim); font-size:9px; letter-spacing:0.08em; }
+td input[type="number"] { width:60px; padding:4px; font-size:12px; text-align:right; background:var(--bg-0); border:1px solid var(--line); color:var(--amber); font-family:inherit; -webkit-appearance:none; border-radius:0; }
+td input:focus { border-color:var(--cyan); outline:none; }
+
+.btn { display:inline-block; padding:7px 12px; font-size:9px; letter-spacing:0.18em; font-family:inherit; text-transform:uppercase; cursor:pointer; border-radius:0; -webkit-appearance:none; }
+.btn-red   { background:transparent; border:1px solid var(--red);   color:var(--red);   }
+.btn-cyan  { background:transparent; border:1px solid var(--cyan);  color:var(--cyan);  }
+.btn-green { background:transparent; border:1px solid var(--green); color:var(--green); }
+
+.d-pos { color:var(--green); }
+.d-neg { color:var(--red); }
+.d-neu { color:var(--text-dim); }
+hr.div { border:none; border-top:1px solid var(--line); margin:8px 0; }
+
+#install-banner { display:none; background:rgba(0,229,255,0.07); border:1px solid var(--cyan); padding:10px 12px; margin-bottom:10px; font-size:11px; color:var(--cyan); line-height:1.5; }
+
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0.3}}
+.blink{animation:blink 1s infinite}
+</style>
+</head>
+<body>
+
+<div id="statusbar">
+  <div>
+    <div class="sb-title">MQ-9 · FUEL PLANNER</div>
+    <div class="sb-sub" id="wt-display">GW: --- LB · FOB: --- LB</div>
+  </div>
+  <div class="sb-right">
+    <div id="status-badge">● NOMINAL</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span id="ac-type-badge" style="font-size:9px;letter-spacing:0.12em;color:var(--cyan);border:1px solid var(--cyan);padding:1px 6px">STD WING</span>
+      <div id="clock">000000Z<span class="blink">_</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="io-bar">
+  <span class="io-lbl">CFG</span>
+  <button class="btn btn-green" id="btn-export">↓ Export</button>
+  <button class="btn btn-cyan"  id="btn-import">↑ Import</button>
+  <input type="file" id="file-import" accept=".json" style="display:none">
+  <span id="save-toast">✓ SAVED</span>
+</div>
+
+<div id="nav">
+  <button class="nav-btn active" data-screen="dash">DASH</button>
+  <button class="nav-btn" data-screen="inputs">INPUTS</button>
+  <button class="nav-btn" data-screen="timeline">TIMELINE</button>
+  <button class="nav-btn" data-screen="tradeoff">TRADEOFF</button>
+  <button class="nav-btn" data-screen="observed">OBSERVED</button>
+  <button class="nav-btn" data-screen="tables">TABLES</button>
+  <button class="nav-btn" data-screen="cfg">CONFIG</button>
+</div>
+
+<div id="content">
+
+<!-- ══ DASH ══ -->
+<div id="screen-dash" class="screen active">
+  <div id="install-banner">📲 Safari → Share → "Add to Home Screen" for offline use.</div>
+
+  <div class="card">
+    <div class="card-hd" data-target="wt-body">▮ Weight State<span class="chevron">▾</span></div>
+    <div class="card-body" id="wt-body">
+      <div class="wt-box">
+        <div class="wtr"><span class="wtk">Takeoff GW</span><span class="mv" id="wt-to">--- LB</span></div>
+        <div class="wtr"><span class="wtk">Fuel Used (est)</span><span class="mv" id="wt-used">--- LB</span></div>
+        <div class="wtr"><span class="wtk">Current GW (est)</span><span class="mv" style="color:var(--cyan)" id="wt-cur">--- LB</span></div>
+        <div class="wtr"><span class="wtk">GW at Station Arrival</span><span class="mv" id="wt-sta">--- LB</span></div>
+        <div class="wtr"><span class="wtk">GW at Bingo / RTB</span><span class="mv" id="wt-bingo">--- LB</span></div>
+        <div class="wtr"><span class="wtk">GW at Landing</span><span class="mv" id="wt-land">--- LB</span></div>
+      </div>
+      <div style="font-size:10px;color:var(--text-dim);line-height:1.5">Performance interpolated at projected GW for each phase.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd" data-target="bingo-body">
+      ▮ Fuel Status
+      <span id="push-pbadge" class="pbadge p-end">MAX ENDURANCE</span>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="card-body" id="bingo-body">
+      <div class="push-block">
+        <div class="rl">MAX TIME ON STATION</div>
+        <div class="push-val" id="push-time" style="color:var(--green)">--:--</div>
+        <div class="push-sub" id="push-sub">AT --- FT · --- LB/HR</div>
+      </div>
+      <div class="ml" style="margin-top:10px">
+        <div class="mr"><span class="mk">Bingo Fuel</span><span class="mv" id="m-bingo">---</span></div>
+        <div class="mr"><span class="mk">Above Bingo</span><span class="mv" id="m-over-bingo">---</span></div>
+        <div class="mr"><span class="mk">RTB Fuel Req</span><span class="mv" style="color:var(--amber)" id="m-rtb-fuel">---</span></div>
+        <div class="mr"><span class="mk">Reserve (Land)</span><span class="mv" id="m-reserve">---</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd" data-target="cur-body">
+      ▮ Current Profile
+      <span id="cur-alt-hd" style="color:var(--text-dim);font-size:9px">--- FT</span>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="card-body" id="cur-body">
+      <div class="rg">
+        <div class="rc">
+          <div class="rl">ENDURANCE</div>
+          <div class="rv" style="color:var(--amber)" id="end-reserve">--:--</div>
+          <div class="rs">TO RESERVE</div>
+        </div>
+        <div class="rc">
+          <div class="rl">RANGE</div>
+          <div class="rv" style="color:var(--cyan)" id="range-nm">---</div>
+          <div class="rs" id="range-sub">NM</div>
+        </div>
+      </div>
+      <div class="ml">
+        <div class="mr"><span class="mk">Burn</span><span class="mv" id="m-burn">--- LB/HR</span></div>
+        <div class="mr"><span class="mk">TAS</span><span class="mv" id="m-tas">--- KTAS</span></div>
+        <div class="mr"><span class="mk">GS</span><span class="mv" id="m-gs">--- KTS</span></div>
+        <div class="mr"><span class="mk">FOB</span><span class="mv" id="m-fob">--- LB</span></div>
+        <div class="mr"><span class="mk">Usable</span><span class="mv" style="color:var(--green)" id="m-usable">--- LB</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd" data-target="sliders-body">▮ Quick Adjust<span class="chevron">▾</span></div>
+    <div class="card-body" id="sliders-body"><div id="sliders"></div></div>
+  </div>
+</div>
+
+<!-- ══ INPUTS ══ -->
+<div id="screen-inputs" class="screen">
+  <div class="sec">Mission Parameters</div>
+  <div id="mission-form"></div>
+
+  <div class="sec">Phase Profiles</div>
+  <div style="font-size:10px;color:var(--text-dim);margin-bottom:10px;line-height:1.5">
+    Select performance profile for each phase. Tables defined in TABLES tab.
+  </div>
+  <div class="fld">
+    <label>Outbound Transit Profile</label>
+    <select id="p-transit"><option value="range">Max Range</option><option value="endurance">Max Endurance</option><option value="speed">Max Speed</option></select>
+  </div>
+  <div class="fld">
+    <label>On Station Profile</label>
+    <select id="p-station"><option value="endurance" selected>Max Endurance</option><option value="range">Max Range</option><option value="speed">Max Speed</option></select>
+  </div>
+  <div class="fld">
+    <label>RTB Profile</label>
+    <select id="p-rtb"><option value="range" selected>Max Range</option><option value="endurance">Max Endurance</option><option value="speed">Max Speed (Sprint)</option></select>
+  </div>
+
+  <div class="sec">Inter-Station Sprint (Optional)</div>
+  <div style="font-size:10px;color:var(--text-dim);margin-bottom:10px;line-height:1.5">
+    Models a max-speed transit between stations. Set to 0 to disable. Uses Max Speed profile.
+  </div>
+  <div class="fld"><label>Sprint Distance (nm)</label><input type="number" id="sprint-dist" value="0" inputmode="decimal"></div>
+  <div class="fld"><label>Sprint Headwind (kts, +head/−tail)</label><input type="number" id="sprint-wind" value="0" inputmode="decimal"></div>
+</div>
+
+<!-- ══ TIMELINE ══ -->
+<div id="screen-timeline" class="screen">
+  <div class="sec">Mission Timeline</div>
+
+  <div class="tl-ph" style="border-left-color:var(--cyan)">
+    <div class="tl-lbl" style="color:var(--cyan)"><span>① Outbound Transit</span><span id="tl-out-badge" class="pbadge p-range">MAX RANGE</span></div>
+    <div class="tl-g">
+      <div><span class="tl-k">ALT </span><span id="tl-out-alt">---</span></div>
+      <div><span class="tl-k">DIST </span><span id="tl-out-dist">---</span></div>
+      <div><span class="tl-k">GS </span><span id="tl-out-gs">---</span></div>
+      <div><span class="tl-k">BURN </span><span id="tl-out-burn">---</span></div>
+      <div><span class="tl-k">GW </span><span id="tl-out-gw" style="font-size:10px">---</span></div>
+      <div><span class="tl-k">TIME </span><span id="tl-out-time" style="color:var(--amber);font-weight:700">--:--</span></div>
+      <div style="grid-column:span 2"><span class="tl-k">FUEL </span><span id="tl-out-fuel" style="color:var(--amber);font-weight:700">---</span></div>
+    </div>
+  </div>
+
+  <div class="tl-ph" id="tl-sprint-block" style="border-left-color:var(--red);display:none">
+    <div class="tl-lbl" style="color:var(--red)"><span>① Sprint Transit</span><span class="pbadge p-spd">MAX SPEED</span></div>
+    <div class="tl-g">
+      <div><span class="tl-k">ALT </span><span id="tl-spr-alt">---</span></div>
+      <div><span class="tl-k">DIST </span><span id="tl-spr-dist">---</span></div>
+      <div><span class="tl-k">GS </span><span id="tl-spr-gs">---</span></div>
+      <div><span class="tl-k">BURN </span><span id="tl-spr-burn">---</span></div>
+      <div><span class="tl-k">GW </span><span id="tl-spr-gw" style="font-size:10px">---</span></div>
+      <div><span class="tl-k">TIME </span><span id="tl-spr-time" style="color:var(--red);font-weight:700">--:--</span></div>
+      <div style="grid-column:span 2"><span class="tl-k">FUEL </span><span id="tl-spr-fuel" style="color:var(--red);font-weight:700">---</span></div>
+    </div>
+  </div>
+
+  <div class="tl-ph" style="border-left-color:var(--green);background:rgba(57,255,122,0.04)">
+    <div class="tl-lbl" style="color:var(--green)"><span>② On Station</span><span id="tl-sta-badge" class="pbadge p-end">MAX ENDURANCE</span></div>
+    <div class="tl-g">
+      <div><span class="tl-k">ALT </span><span id="tl-sta-alt">---</span></div>
+      <div><span class="tl-k">DIST </span><span>—</span></div>
+      <div><span class="tl-k">GS </span><span>—</span></div>
+      <div><span class="tl-k">BURN </span><span id="tl-sta-burn">---</span></div>
+      <div><span class="tl-k">GW </span><span id="tl-sta-gw" style="font-size:10px">---</span></div>
+      <div><span class="tl-k">TIME </span><span id="tl-sta-time" style="color:var(--amber);font-weight:700">--:--</span></div>
+      <div style="grid-column:span 2"><span class="tl-k">FUEL </span><span id="tl-sta-fuel" style="color:var(--amber);font-weight:700">---</span></div>
+    </div>
+  </div>
+
+  <div class="tl-ph" style="border-left-color:var(--amber)">
+    <div class="tl-lbl" style="color:var(--amber)"><span>③ RTB</span><span id="tl-rtb-badge" class="pbadge p-range">MAX RANGE</span></div>
+    <div class="tl-g">
+      <div><span class="tl-k">ALT </span><span id="tl-rtb-alt">---</span></div>
+      <div><span class="tl-k">DIST </span><span id="tl-rtb-dist">---</span></div>
+      <div><span class="tl-k">GS </span><span id="tl-rtb-gs">---</span></div>
+      <div><span class="tl-k">BURN </span><span id="tl-rtb-burn">---</span></div>
+      <div><span class="tl-k">GW </span><span id="tl-rtb-gw" style="font-size:10px">---</span></div>
+      <div><span class="tl-k">TIME </span><span id="tl-rtb-time" style="color:var(--amber);font-weight:700">--:--</span></div>
+      <div style="grid-column:span 2"><span class="tl-k">FUEL </span><span id="tl-rtb-fuel" style="color:var(--amber);font-weight:700">---</span></div>
+    </div>
+    <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:3px">
+      <div><span class="tl-k">↑ CLB FUEL </span><span id="tl-rtb-climb-fuel" style="color:var(--red)">---</span></div>
+      <div><span class="tl-k">↑ CLB TIME </span><span id="tl-rtb-climb-time" style="color:var(--red)">---</span></div>
+      <div><span class="tl-k">✈ CRZ FUEL </span><span id="tl-rtb-cruise-fuel">---</span></div>
+      <div><span class="tl-k">✈ CRZ TIME </span><span id="tl-rtb-cruise-time">---</span></div>
+    </div>
+  </div>
+
+  <div class="tl-tot">
+    <div class="tl-tr"><span style="color:var(--text-dim)">TOTAL TIME</span><span style="color:var(--amber);font-weight:700" id="total-time">--:--</span></div>
+    <div class="tl-tr"><span style="color:var(--text-dim)">TOTAL BURN</span><span style="color:var(--amber);font-weight:700" id="total-fuel">---</span></div>
+    <div class="tl-tr"><span style="color:var(--text-dim)">LAND WITH</span><span style="color:var(--green);font-weight:700" id="total-rsv">---</span></div>
+    <div class="tl-tr"><span style="color:var(--text-dim)">LAND GW</span><span style="color:var(--text);font-weight:700" id="total-gw">---</span></div>
+  </div>
+</div>
+
+<!-- ══ TRADEOFF ══ -->
+<div id="screen-tradeoff" class="screen">
+  <div class="sec">Speed Tradeoff</div>
+  <div style="font-size:10px;color:var(--text-dim);margin-bottom:12px;line-height:1.6">
+    Compare a reference TAS against your planned profile speed for each leg. Burn scaled proportionally to TAS. Tap a value to edit.
+  </div>
+  <div id="tradeoff-cards"></div>
+</div>
+
+<!-- ══ OBSERVED ══ -->
+<div id="screen-observed" class="screen">
+  <div class="sec">Observed Fuel Flow</div>
+  <div style="font-size:10px;color:var(--text-dim);margin-bottom:12px;line-height:1.6">
+    Enter actual observed values for the current phase. All fields optional. Compare against modeled performance.
+  </div>
+  <div class="fld"><label>Current Phase</label>
+    <select id="obs-phase">
+      <option value="transit">Outbound Transit</option>
+      <option value="station">On Station</option>
+      <option value="rtb">RTB</option>
+      <option value="sprint">Sprint Transit</option>
+    </select>
+  </div>
+  <div class="fld"><label>Observed Fuel Flow (lb/hr)</label><input type="number" id="obs-ff" placeholder="e.g. 510" inputmode="decimal"></div>
+  <div class="fld"><label>Observed TAS (ktas) — optional</label><input type="number" id="obs-tas" placeholder="e.g. 163" inputmode="decimal"></div>
+  <div class="fld"><label>Observed Gross Weight (lb) — optional</label><input type="number" id="obs-gw" placeholder="e.g. 9800" inputmode="decimal"></div>
+
+  <div class="card">
+    <div class="card-hd" style="cursor:default">▮ Model vs Observed</div>
+    <div class="card-body">
+      <div class="ml">
+        <div class="mr"><span class="mk">Modeled Burn</span><span class="mv" id="obs-m-burn">---</span></div>
+        <div class="mr"><span class="mk">Observed Burn</span><span class="mv" id="obs-a-burn">---</span></div>
+        <div class="mr"><span class="mk">Burn Δ</span><span class="mv" id="obs-d-burn">---</span></div>
+        <hr class="div">
+        <div class="mr"><span class="mk">Modeled TAS</span><span class="mv" id="obs-m-tas">---</span></div>
+        <div class="mr"><span class="mk">Observed TAS</span><span class="mv" id="obs-a-tas">---</span></div>
+        <div class="mr"><span class="mk">TAS Δ</span><span class="mv" id="obs-d-tas">---</span></div>
+        <hr class="div">
+        <div class="mr"><span class="mk">Projected GW</span><span class="mv" id="obs-m-gw">---</span></div>
+        <div class="mr"><span class="mk">Observed GW</span><span class="mv" id="obs-a-gw">---</span></div>
+        <div class="mr"><span class="mk">GW Δ</span><span class="mv" id="obs-d-gw">---</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd" style="cursor:default">▮ Corrected Endurance</div>
+    <div class="card-body">
+      <div style="font-size:10px;color:var(--text-dim);margin-bottom:10px;line-height:1.5">
+        If observed station burn differs from modeled, projects corrected station time using actual rate.
+      </div>
+      <div class="ml">
+        <div class="mr"><span class="mk">Modeled Station Time</span><span class="mv" id="obs-m-sta">--:--</span></div>
+        <div class="mr"><span class="mk">Corrected Station Time</span><span class="mv" id="obs-c-sta">--:--</span></div>
+        <div class="mr"><span class="mk">Delta</span><span class="mv" id="obs-d-sta">---</span></div>
+      </div>
+      <div class="note" id="obs-note">Enter observed fuel flow above to compare against modeled performance.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ TABLES ══ -->
+<div id="screen-tables" class="screen">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <div class="sec" style="margin:0">Performance Tables</div>
+    <button class="btn btn-red" id="reset-tables-btn">RESET ALL</button>
+  </div>
+  <div style="font-size:10px;color:var(--text-dim);margin-bottom:10px;line-height:1.5">
+    Three profiles share the same altitude &amp; weight breakpoints (edit headers in Max Range Burn table only). Scroll tables horizontally.
+  </div>
+
+  <div class="tbl-hd" style="color:var(--cyan)">◈ MAX RANGE — Burn (LB/HR)</div>
+  <div class="tbl-scroll" id="range-burn-wrap"></div>
+  <div class="tbl-hd" style="color:var(--cyan)">◈ MAX RANGE — TAS (KTAS)</div>
+  <div class="tbl-scroll" id="range-tas-wrap"></div>
+
+  <div class="tbl-hd" style="color:var(--green)">◈ MAX ENDURANCE — Burn (LB/HR)</div>
+  <div class="tbl-scroll" id="end-burn-wrap"></div>
+  <div class="tbl-hd" style="color:var(--green)">◈ MAX ENDURANCE — TAS (KTAS)</div>
+  <div class="tbl-scroll" id="end-tas-wrap"></div>
+
+  <div class="tbl-hd" style="color:var(--amber)">◈ MAX SPEED — Burn (LB/HR)</div>
+  <div class="tbl-scroll" id="spd-burn-wrap"></div>
+  <div class="tbl-hd" style="color:var(--amber)">◈ MAX SPEED — TAS (KTAS)</div>
+  <div class="tbl-scroll" id="spd-tas-wrap"></div>
+
+  <div class="note">Bilinearly interpolated between grid points. Clamped at envelope edges. Export config to back up edited tables.</div>
+
+  <div class="tbl-hd" style="color:var(--red)">◈ RTB CLIMB PENALTY — Station Alt → Transit Alt</div>
+  <div style="font-size:10px;color:var(--text-dim);margin-bottom:8px;line-height:1.5">
+    Fuel (lb) and time (decimal hrs) for climb from station to transit altitude, by GW at RTB departure.
+  </div>
+  <div class="tbl-scroll" id="climb-table-wrap"></div>
+  <div class="note" style="margin-top:8px">Time in decimal hours (e.g. 0.35 = 21 min). Added directly to RTB fuel and time totals.</div>
+</div>
+
+<!-- ══ CONFIG ══ -->
+<div id="screen-cfg" class="screen">
+  <div class="sec">Aircraft Config (Persistent)</div>
+  <div class="fld" style="margin-bottom:14px">
+    <label>Aircraft Type</label>
+    <select id="aircraft-type">
+      <option value="standard">Standard Wing</option>
+      <option value="bigwing">Big Wing</option>
+    </select>
+  </div>
+  <div id="config-form"></div>
+  <div class="sec">Callsign</div>
+  <div class="fld"><label>Callsign</label><input type="text" id="callsign-input" maxlength="16"></div>
+  <div class="note" style="margin-top:8px">
+    <div style="color:var(--cyan);margin-bottom:4px">NOTES</div>
+    <div>• Takeoff GW = aircraft + fuel + payload at brake release.</div>
+    <div>• Empty weight used to estimate current GW from FOB.</div>
+    <div>• Push time = max station time so all phases + reserve ≤ FOB.</div>
+    <div>• Bingo = RTB fuel + reserve. Caution within 500 lb.</div>
+    <div>• Each aircraft type saves its own performance tables independently.</div>
+  </div>
+</div>
+
+</div><!-- /content -->
+
+<script>
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone)
+  document.getElementById('install-banner').style.display='block';
+
+// ── DEFAULTS ──
+const SK = 'mq9_fuel_v2';
+
+const DTBL_STANDARD = {
+  altitudes:[5000,10000,15000,20000,25000], weights:[8000,9000,10000,10500],
+  range:{
+    burn:[[520,560,600,625],[470,505,540,560],[425,455,485,505],[385,410,440,460],[350,375,400,420]],
+    tas: [[160,158,155,153],[170,168,165,163],[180,178,175,173],[190,188,185,183],[200,198,195,193]],
+  },
+  endurance:{
+    burn:[[450,485,520,540],[405,435,465,485],[365,392,420,438],[330,355,380,398],[300,323,345,362]],
+    tas: [[130,128,126,124],[138,136,134,132],[146,144,142,140],[154,152,150,148],[162,160,158,156]],
+  },
+  speed:{
+    burn:[[680,730,780,810],[620,665,710,738],[565,606,648,673],[515,553,590,613],[470,505,540,561]],
+    tas: [[200,198,195,193],[215,213,210,208],[228,226,223,221],[240,238,235,233],[250,248,245,243]],
+  },
+  climb:{weights:[8000,9000,10000,10500],fuel:[160,180,200,212],time:[0.33,0.35,0.37,0.38]},
+};
+
+const DTBL_BIGWING = {
+  altitudes:[5000,10000,15000,20000,25000], weights:[9000,10000,11000,11500],
+  range:{
+    burn:[[540,580,625,650],[490,525,565,588],[445,477,514,535],[405,434,468,487],[368,395,426,443]],
+    tas: [[155,153,150,148],[165,163,160,158],[175,173,170,168],[185,183,180,178],[195,193,190,188]],
+  },
+  endurance:{
+    burn:[[470,505,544,566],[425,456,492,512],[384,413,446,464],[348,374,404,420],[316,340,367,382]],
+    tas: [[126,124,122,120],[134,132,130,128],[142,140,138,136],[150,148,146,144],[158,156,154,152]],
+  },
+  speed:{
+    burn:[[710,762,820,853],[648,696,749,779],[592,635,684,711],[540,580,624,649],[493,530,570,593]],
+    tas: [[195,193,190,188],[210,208,205,203],[223,221,218,216],[235,233,230,228],[245,243,240,238]],
+  },
+  climb:{weights:[9000,10000,11000,11500],fuel:[185,208,232,246],time:[0.35,0.38,0.41,0.43]},
+};
+
+const DCFG = {
+  callsign:'TALON 01', reserveFuel:800, stationAlt:5000,
+  transitAlt:25000, takeoffGW:10500, emptyWeight:5000,
+  aircraftType:'standard',
+  refTas:{ transit:170, sprint:170, station:130, rtb:170 },
+  tablesets:{
+    standard:JSON.parse(JSON.stringify(DTBL_STANDARD)),
+    bigwing: JSON.parse(JSON.stringify(DTBL_BIGWING)),
+  },
+};
+
+function activeTables(){ return C.tablesets[C.aircraftType]||C.tablesets.standard; }
+
+let M = {
+  fuelOnBoard:3800, distanceToStation:180, distanceHomeFromStation:180,
+  transitHeadwind:0, stationHeadwind:15, rtbHeadwind:0, currentAlt:5000,
+  sprintDist:0, sprintWind:0,
+  pTransit:'range', pStation:'endurance', pRtb:'range',
+};
+
+let C;
+try {
+  const r=localStorage.getItem(SK);
+  if(r){
+    C={...DCFG,...JSON.parse(r)};
+    if(!C.tablesets){
+      C.tablesets={
+        standard:C.tables||JSON.parse(JSON.stringify(DTBL_STANDARD)),
+        bigwing: JSON.parse(JSON.stringify(DTBL_BIGWING)),
+      };
+      delete C.tables;
+    }
+    if(!C.tablesets.standard) C.tablesets.standard=JSON.parse(JSON.stringify(DTBL_STANDARD));
+    if(!C.tablesets.bigwing)  C.tablesets.bigwing =JSON.parse(JSON.stringify(DTBL_BIGWING));
+    if(!C.aircraftType) C.aircraftType='standard';
+  } else {
+    C=JSON.parse(JSON.stringify(DCFG));
+  }
+} catch(e){ C=JSON.parse(JSON.stringify(DCFG)); }
+
+function save(){ try{localStorage.setItem(SK,JSON.stringify(C));}catch(e){} }
+
+// ── MATH ──
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+
+function interp(tables,profile,alt,wt){
+  const tb=tables[profile], alts=tables.altitudes, wts=tables.weights;
+  const a=clamp(alt,alts[0],alts[alts.length-1]);
+  const w=clamp(wt,wts[0],wts[wts.length-1]);
+  let i0=0; for(let i=0;i<alts.length-1;i++){if(a>=alts[i]&&a<=alts[i+1]){i0=i;break;}}
+  let j0=0; for(let j=0;j<wts.length-1;j++){if(w>=wts[j]&&w<=wts[j+1]){j0=j;break;}}
+  const i1=Math.min(i0+1,alts.length-1), j1=Math.min(j0+1,wts.length-1);
+  const af=alts[i1]===alts[i0]?0:(a-alts[i0])/(alts[i1]-alts[i0]);
+  const wf=wts[j1]===wts[j0]?0:(w-wts[j0])/(wts[j1]-wts[j0]);
+  function bl(g){const v00=g[i0][j0],v01=g[i0][j1],v10=g[i1][j0],v11=g[i1][j1];return(v00+(v01-v00)*wf)+((v10+(v11-v10)*wf)-(v00+(v01-v00)*wf))*af;}
+  return{burn:bl(tb.burn),tas:bl(tb.tas)};
+}
+
+function interpClimb(cl,wt){
+  const wts=cl.weights, w=clamp(wt,wts[0],wts[wts.length-1]);
+  let j0=0; for(let j=0;j<wts.length-1;j++){if(w>=wts[j]&&w<=wts[j+1]){j0=j;break;}}
+  const j1=Math.min(j0+1,wts.length-1);
+  const wf=wts[j1]===wts[j0]?0:(w-wts[j0])/(wts[j1]-wts[j0]);
+  return{fuel:cl.fuel[j0]+(cl.fuel[j1]-cl.fuel[j0])*wf, time:cl.time[j0]+(cl.time[j1]-cl.time[j0])*wf};
+}
+
+function compute(){
+  const t=activeTables(), gw0=C.takeoffGW, ew=C.emptyWeight||5000;
+
+  // Transit
+  const tP=interp(t,M.pTransit,C.transitAlt,gw0);
+  const tGS=Math.max(1,tP.tas-M.transitHeadwind);
+  const tTime=M.distanceToStation/tGS;
+  const tFuel=tTime*tP.burn;
+  const gw1=gw0-tFuel;
+
+  // Sprint
+  const sd=M.sprintDist||0;
+  let sprP=null,sprGS=0,sprTime=0,sprFuel=0;
+  if(sd>0){
+    sprP=interp(t,'speed',C.transitAlt,gw1);
+    sprGS=Math.max(1,sprP.tas-M.sprintWind);
+    sprTime=sd/sprGS; sprFuel=sprTime*sprP.burn;
+  }
+  const gw2=gw1-sprFuel;
+
+  // RTB cruise
+  const rP=interp(t,M.pRtb,C.transitAlt,gw2);
+  const rGS=Math.max(1,rP.tas-M.rtbHeadwind);
+  const rCruiseTime=M.distanceHomeFromStation/rGS;
+  const rCruiseFuel=rCruiseTime*rP.burn;
+
+  // Station (first pass to get approx gw3 for climb interp)
+  const sP=interp(t,M.pStation,C.stationAlt,gw2);
+  const usable=Math.max(0,M.fuelOnBoard-C.reserveFuel);
+  const climbTbl=t.climb||{weights:[8000,10500],fuel:[0,0],time:[0,0]};
+  const rFuelEst=rCruiseFuel;
+  const fuelForStaEst=Math.max(0,usable-tFuel-sprFuel-rFuelEst);
+  const gw3est=gw2-fuelForStaEst;
+  const climb=interpClimb(climbTbl,gw3est);
+  const climbFuel=climb.fuel, climbTime=climb.time;
+  const rFuel=rCruiseFuel+climbFuel, rTime=rCruiseTime+climbTime;
+
+  // Final station time with climb included
+  const fuelForSta=Math.max(0,usable-tFuel-sprFuel-rFuel);
+  const staTime=fuelForSta/sP.burn;
+  const staFuel=staTime*sP.burn;
+  const gw3=gw2-staFuel;
+  const gw4=gw3-rFuel;
+
+  // Current profile
+  const fuelUsed=Math.max(0,(gw0-ew)-M.fuelOnBoard);
+  const curGW=Math.max(ew,gw0-fuelUsed);
+  const curProf=M.currentAlt<=C.stationAlt+500?M.pStation:M.pTransit;
+  const cP=interp(t,curProf,M.currentAlt,curGW);
+  const cGS=Math.max(1,cP.tas-M.stationHeadwind);
+  const endRsv=usable/cP.burn;
+  const rangeNm=endRsv*cGS;
+
+  const bingo=rFuel+C.reserveFuel;
+  const overBingo=M.fuelOnBoard-bingo;
+
+  return{
+    cBurn:cP.burn,cTas:cP.tas,cGS,curGW,fuelUsed,usable,endRsv,rangeNm,
+    tBurn:tP.burn,tTas:tP.tas,tGS,tTime,tFuel,gw0,gw1,
+    sprBurn:sprP?sprP.burn:0,sprTas:sprP?sprP.tas:0,sprGS,sprTime,sprFuel,sd,gw2,
+    sBurn:sP.burn,sTas:sP.tas,staTime,staFuel,gw3,
+    rBurn:rP.burn,rTas:rP.tas,rGS,rCruiseTime,rCruiseFuel,climbFuel,climbTime,rTime,rFuel,gw4,
+    bingo,overBingo,
+    totalTime:tTime+sprTime+staTime+rTime,
+    totalFuel:tFuel+sprFuel+staFuel+rFuel,
+  };
+}
+
+// ── HELPERS ──
+function fmt(n,d=0){return isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'---';}
+function ft(h){if(!isFinite(h)||h<0)return'--:--';const hh=Math.floor(h),mm=Math.floor((h-hh)*60);return String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');}
+function ftd(h){if(!isFinite(h))return'---';const s=h>=0?'+':'-',a=Math.abs(h),hh=Math.floor(a),mm=Math.floor((a-hh)*60);return s+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');}
+function zulu(){const d=new Date();return String(d.getUTCHours()).padStart(2,'0')+String(d.getUTCMinutes()).padStart(2,'0')+String(d.getUTCSeconds()).padStart(2,'0')+'Z';}
+function el(id){return document.getElementById(id);}
+function tx(id,v){const e=el(id);if(e)e.textContent=v;}
+
+const PL={range:'MAX RANGE',endurance:'MAX ENDURANCE',speed:'MAX SPEED'};
+const PC={range:'pbadge p-range',endurance:'pbadge p-end',speed:'pbadge p-spd'};
+function badge(id,p){const e=el(id);if(!e)return;e.textContent=PL[p]||p;e.className=PC[p]||'pbadge';}
+
+// ── RENDER ──
+function render(){
+  const v=compute();
+  const bs=v.overBingo>500?'NOMINAL':v.overBingo>0?'CAUTION':'BINGO';
+  const bc=bs==='NOMINAL'?'var(--green)':bs==='CAUTION'?'var(--amber)':'var(--red)';
+
+  const sb=el('status-badge'); sb.textContent='● '+bs; sb.style.color=bc;
+  tx('wt-display','GW: '+fmt(v.curGW)+' LB · FOB: '+fmt(M.fuelOnBoard)+' LB');
+
+  // Weight state
+  tx('wt-to',   fmt(C.takeoffGW)+' LB');
+  tx('wt-used', fmt(v.fuelUsed)+' LB');
+  tx('wt-cur',  fmt(v.curGW)+' LB');
+  tx('wt-sta',  fmt(v.gw2)+' LB');
+  tx('wt-bingo',fmt(v.gw3)+' LB');
+  tx('wt-land', fmt(v.gw4)+' LB');
+
+  // Fuel status
+  badge('push-pbadge',M.pStation);
+  tx('push-time',ft(v.staTime)); el('push-time').style.color=bc;
+  tx('push-sub','AT '+fmt(C.stationAlt)+' FT · '+fmt(v.sBurn)+' LB/HR');
+  const bf=el('m-bingo'); bf.textContent=fmt(v.bingo)+' LB'; bf.style.color=bc;
+  const ob=el('m-over-bingo'); ob.textContent=fmt(v.overBingo)+' LB';
+  ob.style.color=v.overBingo>=0?'var(--green)':'var(--red)';
+  tx('m-rtb-fuel',fmt(v.rFuel)+' LB');
+  tx('m-reserve', fmt(C.reserveFuel)+' LB');
+
+  // Current profile
+  tx('cur-alt-hd',fmt(M.currentAlt)+' FT');
+  tx('end-reserve',ft(v.endRsv));
+  tx('range-nm',fmt(v.rangeNm));
+  tx('range-sub','NM · '+fmt(v.cGS)+' KTS GS');
+  tx('m-burn',fmt(v.cBurn)+' LB/HR');
+  tx('m-tas', fmt(v.cTas)+' KTAS');
+  tx('m-gs',  fmt(v.cGS)+' KTS');
+  tx('m-fob', fmt(M.fuelOnBoard)+' LB');
+  tx('m-usable',fmt(v.usable)+' LB');
+
+  // Timeline
+  badge('tl-out-badge',M.pTransit);
+  tx('tl-out-alt', fmt(C.transitAlt)+' FT');
+  tx('tl-out-dist',fmt(M.distanceToStation)+' NM');
+  tx('tl-out-gs',  fmt(v.tGS)+' KTS');
+  tx('tl-out-burn',fmt(v.tBurn)+' LB/HR');
+  tx('tl-out-gw',  fmt(v.gw0)+'→'+fmt(v.gw1)+' LB');
+  tx('tl-out-time',ft(v.tTime));
+  tx('tl-out-fuel',fmt(v.tFuel)+' LB');
+
+  const sb2=el('tl-sprint-block');
+  if(v.sd>0){
+    sb2.style.display='block';
+    tx('tl-spr-alt', fmt(C.transitAlt)+' FT');
+    tx('tl-spr-dist',fmt(v.sd)+' NM');
+    tx('tl-spr-gs',  fmt(v.sprGS)+' KTS');
+    tx('tl-spr-burn',fmt(v.sprBurn)+' LB/HR');
+    tx('tl-spr-gw',  fmt(v.gw1)+'→'+fmt(v.gw2)+' LB');
+    tx('tl-spr-time',ft(v.sprTime));
+    tx('tl-spr-fuel',fmt(v.sprFuel)+' LB');
+  } else { sb2.style.display='none'; }
+
+  badge('tl-sta-badge',M.pStation);
+  tx('tl-sta-alt', fmt(C.stationAlt)+' FT');
+  tx('tl-sta-burn',fmt(v.sBurn)+' LB/HR');
+  tx('tl-sta-gw',  fmt(v.gw2)+'→'+fmt(v.gw3)+' LB');
+  tx('tl-sta-time',ft(v.staTime));
+  tx('tl-sta-fuel',fmt(v.staFuel)+' LB');
+
+  badge('tl-rtb-badge',M.pRtb);
+  tx('tl-rtb-alt', fmt(C.transitAlt)+' FT');
+  tx('tl-rtb-dist',fmt(M.distanceHomeFromStation)+' NM');
+  tx('tl-rtb-gs',  fmt(v.rGS)+' KTS');
+  tx('tl-rtb-burn',fmt(v.rBurn)+' LB/HR');
+  tx('tl-rtb-gw',  fmt(v.gw3)+'→'+fmt(v.gw4)+' LB');
+  tx('tl-rtb-time',ft(v.rTime));
+  tx('tl-rtb-fuel',fmt(v.rFuel)+' LB');
+  tx('tl-rtb-climb-fuel',fmt(v.climbFuel)+' LB');
+  tx('tl-rtb-climb-time',ft(v.climbTime));
+  tx('tl-rtb-cruise-fuel',fmt(v.rCruiseFuel)+' LB');
+  tx('tl-rtb-cruise-time',ft(v.rCruiseTime));
+
+  tx('total-time',ft(v.totalTime));
+  tx('total-fuel',fmt(v.totalFuel)+' LB');
+  tx('total-rsv', fmt(C.reserveFuel)+' LB');
+  tx('total-gw',  fmt(v.gw4)+' LB');
+
+  syncSliders();
+  renderObs(v);
+  renderTradeoff(v);
+}
+
+// ── OBSERVED ──
+function renderObs(v){
+  const phase=el('obs-phase')?.value||'transit';
+  const obsFF =parseFloat(el('obs-ff')?.value);
+  const obsTas=parseFloat(el('obs-tas')?.value);
+  const obsGW =parseFloat(el('obs-gw')?.value);
+
+  let mBurn,mTas,mGW;
+  switch(phase){
+    case 'transit': mBurn=v.tBurn;   mTas=v.tTas;   mGW=v.gw0;  break;
+    case 'station': mBurn=v.sBurn;   mTas=v.sTas;   mGW=v.gw2;  break;
+    case 'rtb':     mBurn=v.rBurn;   mTas=v.rTas;   mGW=v.gw3;  break;
+    case 'sprint':  mBurn=v.sprBurn; mTas=v.sprTas; mGW=v.gw1;  break;
+  }
+
+  tx('obs-m-burn',fmt(mBurn)+' LB/HR');
+  tx('obs-m-tas', fmt(mTas)+' KTAS');
+  tx('obs-m-gw',  fmt(mGW)+' LB');
+  tx('obs-m-sta', ft(v.staTime));
+  tx('obs-a-burn',isFinite(obsFF) ?fmt(obsFF) +' LB/HR':'---');
+  tx('obs-a-tas', isFinite(obsTas)?fmt(obsTas)+' KTAS':'---');
+  tx('obs-a-gw',  isFinite(obsGW) ?fmt(obsGW) +' LB':'---');
+
+  function setD(id,mod,obs,unit,lowerBetter){
+    const e=el(id); if(!e) return;
+    if(!isFinite(obs)){e.textContent='---';e.className='mv d-neu';return;}
+    const d=obs-mod, better=lowerBetter?d<0:d>0;
+    e.textContent=(d>=0?'+':'')+fmt(d,0)+' '+unit;
+    e.className='mv '+(Math.abs(d)<1?'d-neu':better?'d-pos':'d-neg');
+  }
+  setD('obs-d-burn',mBurn,obsFF, 'LB/HR',true);
+  setD('obs-d-tas', mTas, obsTas,'KTAS', false);
+  setD('obs-d-gw',  mGW,  obsGW, 'LB',  true);
+
+  if(isFinite(obsFF)&&phase==='station'&&obsFF>0){
+    const ffs=Math.max(0,M.fuelOnBoard-C.reserveFuel-v.tFuel-v.sprFuel-v.rFuel);
+    const cSta=ffs/obsFF;
+    tx('obs-c-sta',ft(cSta));
+    const de=el('obs-d-sta');
+    if(de){const d=cSta-v.staTime;de.textContent=ftd(d);de.className='mv '+(Math.abs(d)<0.008?'d-neu':d>0?'d-pos':'d-neg');}
+    el('obs-note').textContent='Observed '+fmt(obsFF)+' LB/HR vs modeled '+fmt(mBurn)+' LB/HR — '+(obsFF<mBurn?'lower burn, more time available.':'higher burn, less time than planned.');
+  } else {
+    tx('obs-c-sta','--:--'); tx('obs-d-sta','---');
+    el('obs-note').textContent=phase==='station'?'Enter observed fuel flow to project corrected endurance.':'Select "On Station" phase for corrected endurance projection.';
+  }
+}
+
+}
+
+// ── SPEED TRADEOFF ──
+function renderTradeoff(v){
+  const wrap=el('tradeoff-cards'); if(!wrap) return;
+  if(!C.refTas) C.refTas={transit:170,sprint:170,station:130,rtb:170};
+
+  function card(legKey,title,color,planTas,planBurn,planGS,planTime,planFuel,dist,wind,isLoiter,staFuel){
+    const refTas=C.refTas[legKey]||planTas;
+    const refGS=Math.max(1,refTas-wind);
+    const refBurn=planTas>0?planBurn*(refTas/planTas):planBurn;
+    let refTime,refFuel,deltaTime,deltaFuel,summary;
+    if(isLoiter){
+      refTime=staFuel/refBurn; refFuel=staFuel; deltaTime=refTime-planTime; deltaFuel=0;
+      const dtMin=Math.round(Math.abs(deltaTime)*60);
+      summary=deltaTime>0.008?`+${dtMin} min at ${fmt(refTas)} KTAS vs planned ${fmt(planTas)} KTAS`
+             :deltaTime<-0.008?`−${dtMin} min at ${fmt(refTas)} KTAS vs planned ${fmt(planTas)} KTAS`
+             :`No significant change at ${fmt(refTas)} KTAS`;
+    } else {
+      refTime=dist/refGS; refFuel=refTime*refBurn;
+      deltaTime=refTime-planTime; deltaFuel=refFuel-planFuel;
+      const dtMin=Math.round(Math.abs(deltaTime)*60), dfLb=Math.round(Math.abs(deltaFuel));
+      const faster=refTas>planTas;
+      summary=Math.abs(deltaTime)<0.008&&Math.abs(deltaFuel)<5?`Reference matches plan.`
+             :faster?`${fmt(refTas-planTas)} kts faster: saves ${dtMin} min, burns ${dfLb} lb more.`
+             :`${fmt(planTas-refTas)} kts slower: costs ${dtMin} min, saves ${dfLb} lb.`;
+    }
+    const tColor=Math.abs(deltaTime)<0.008?'var(--text-dim)':deltaTime>0?'var(--green)':'var(--red)';
+    const fColor=Math.abs(deltaFuel)<5?'var(--text-dim)':deltaFuel<0?'var(--green)':'var(--red)';
+    return `<div style="background:var(--bg-1);border:1px solid var(--line);border-left:3px solid ${color};margin-bottom:10px">
+      <div style="padding:7px 12px;background:var(--bg-2);font-size:9px;letter-spacing:0.18em;color:${color};font-weight:700;text-transform:uppercase">${title}</div>
+      <div style="padding:10px 12px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+          <div>
+            <div style="font-size:9px;color:var(--text-dim);margin-bottom:3px">PLAN · ${fmt(planTas)} KTAS</div>
+            <div style="font-size:11px"><span style="color:var(--text-dim)">BURN </span>${fmt(planBurn,0)}</div>
+            <div style="font-size:11px"><span style="color:var(--text-dim)">TIME </span><span style="color:var(--amber);font-weight:700">${ft(planTime)}</span></div>
+            ${!isLoiter?`<div style="font-size:11px"><span style="color:var(--text-dim)">FUEL </span><span style="color:var(--amber);font-weight:700">${fmt(planFuel,0)} LB</span></div>`:''}
+          </div>
+          <div>
+            <div style="display:flex;align-items:center;gap:4px;margin-bottom:3px">
+              <span style="font-size:9px;color:var(--text-dim)">REF</span>
+              <input type="number" value="${fmt(refTas,0)}" data-leg="${legKey}"
+                style="width:60px;background:var(--bg-0);border:1px solid var(--cyan);color:var(--cyan);font-family:inherit;font-size:13px;font-weight:700;padding:2px 4px;outline:none;text-align:right;-webkit-appearance:none"
+                class="ref-tas-inp" inputmode="decimal">
+              <span style="font-size:9px;color:var(--text-dim)">KTS</span>
+            </div>
+            <div style="font-size:11px"><span style="color:var(--text-dim)">BURN </span>${fmt(refBurn,0)}</div>
+            <div style="font-size:11px"><span style="color:var(--text-dim)">TIME </span><span style="color:var(--cyan);font-weight:700">${ft(refTime)}</span></div>
+            ${!isLoiter?`<div style="font-size:11px"><span style="color:var(--text-dim)">FUEL </span><span style="color:var(--cyan);font-weight:700">${fmt(refFuel,0)} LB</span></div>`:''}
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:${isLoiter?'1fr':'1fr 1fr'};gap:6px;padding:7px;background:var(--bg-0);border:1px solid var(--line);margin-bottom:6px;text-align:center">
+          <div>
+            <div style="font-size:9px;color:var(--text-dim);margin-bottom:1px">${isLoiter?'ENDURANCE Δ':'TIME Δ'}</div>
+            <div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;color:${tColor}">${ftd(deltaTime)}</div>
+          </div>
+          ${!isLoiter?`<div>
+            <div style="font-size:9px;color:var(--text-dim);margin-bottom:1px">FUEL Δ</div>
+            <div style="font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;color:${fColor}">${(deltaFuel>=0?'+':'')+fmt(deltaFuel,0)} LB</div>
+          </div>`:''}
+        </div>
+        <div style="font-size:10px;color:var(--text-dim);line-height:1.5;padding:6px;background:var(--bg-2);border-left:2px solid ${color}">${summary}</div>
+      </div>
+    </div>`;
+  }
+
+  let html='';
+  html+=card('transit','① Outbound Transit','var(--cyan)',v.tTas,v.tBurn,v.tGS,v.tTime,v.tFuel,M.distanceToStation,M.transitHeadwind,false,0);
+  if(v.sd>0) html+=card('sprint','① Sprint Transit','var(--red)',v.sprTas,v.sprBurn,v.sprGS,v.sprTime,v.sprFuel,v.sd,M.sprintWind,false,0);
+  html+=card('station','② On Station','var(--green)',v.sTas,v.sBurn,0,v.staTime,v.staFuel,0,M.stationHeadwind,true,v.staFuel);
+  html+=card('rtb','③ RTB (Cruise)','var(--amber)',v.rTas,v.rBurn,v.rGS,v.rCruiseTime,v.rCruiseFuel,M.distanceHomeFromStation,M.rtbHeadwind,false,0);
+  wrap.innerHTML=html;
+
+  wrap.querySelectorAll('.ref-tas-inp').forEach(inp=>{
+    inp.addEventListener('change',e=>{
+      if(!C.refTas)C.refTas={transit:170,sprint:170,station:130,rtb:170};
+      C.refTas[e.target.dataset.leg]=Number(e.target.value)||0;
+      save(); render();
+    });
+  });
+}
+
+// ── CLOCK ──
+setInterval(()=>{const c=el('clock');if(c)c.innerHTML=zulu()+'<span class="blink">_</span>';},1000);
+
+// ── NAV ──
+document.querySelectorAll('.nav-btn').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('.nav-btn').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.screen').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    el('screen-'+b.dataset.screen).classList.add('active');
+    el('content').scrollTop=0;
+  });
+});
+
+// ── CARDS ──
+document.querySelectorAll('.card-hd').forEach(h=>{
+  h.addEventListener('click',()=>{
+    const body=el(h.dataset.target); if(!body) return;
+    h.classList.toggle('collapsed',body.classList.toggle('hidden'));
+  });
+});
+
+// ── CALLSIGN ──
+el('callsign-input').value=C.callsign;
+el('callsign-input').addEventListener('input',e=>{C.callsign=e.target.value.toUpperCase();save();});
+
+// ── PROFILE SELECTORS ──
+[['p-transit','pTransit'],['p-station','pStation'],['p-rtb','pRtb']].forEach(([id,key])=>{
+  const s=el(id); if(!s) return;
+  s.value=M[key];
+  s.addEventListener('change',e=>{M[key]=e.target.value;render();});
+});
+
+el('sprint-dist').value=M.sprintDist;
+el('sprint-wind').value=M.sprintWind;
+el('sprint-dist').addEventListener('input',e=>{M.sprintDist=Number(e.target.value)||0;render();});
+el('sprint-wind').addEventListener('input',e=>{M.sprintWind=Number(e.target.value)||0;render();});
+
+// ── SLIDERS ──
+const SLIDERS=[
+  {key:'fuelOnBoard',            lbl:'FUEL ON BOARD',     unit:'LB', min:500, max:6000, step:50},
+  {key:'currentAlt',             lbl:'CURRENT ALT',       unit:'FT', min:5000,max:25000,step:500},
+  {key:'stationHeadwind',        lbl:'STATION HEADWIND',  unit:'KTS',min:-60, max:80,   step:1},
+  {key:'rtbHeadwind',            lbl:'RTB HEADWIND',      unit:'KTS',min:-60, max:80,   step:1},
+  {key:'distanceToStation',      lbl:'DIST TO STATION',   unit:'NM', min:0,   max:800,  step:5},
+  {key:'distanceHomeFromStation',lbl:'DIST STA→HOME',     unit:'NM', min:50,  max:800,  step:5},
+];
+
+function buildSliders(){
+  const w=el('sliders'); w.innerHTML='';
+  SLIDERS.forEach(s=>{
+    const d=document.createElement('div'); d.className='sr';
+    d.innerHTML=`<div class="sh"><span class="sl">${s.lbl}</span><span class="sv" id="sv-${s.key}">${fmt(M[s.key])} ${s.unit}</span></div>
+    <input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${M[s.key]}" data-k="${s.key}" data-u="${s.unit}">`;
+    w.appendChild(d);
+  });
+  w.querySelectorAll('input[type="range"]').forEach(i=>{
+    i.addEventListener('input',e=>{
+      const k=e.target.dataset.k, u=e.target.dataset.u, val=Number(e.target.value);
+      M[k]=val; tx('sv-'+k,fmt(val)+' '+u); syncMF(); render();
+    });
+  });
+}
+
+function syncSliders(){
+  SLIDERS.forEach(s=>{
+    const ve=el('sv-'+s.key); if(ve) ve.textContent=fmt(M[s.key])+' '+s.unit;
+    const i=document.querySelector(`input[type="range"][data-k="${s.key}"]`);
+    if(i) i.value=M[s.key];
+  });
+}
+buildSliders();
+
+// ── MISSION FORM ──
+const MF=[
+  {key:'fuelOnBoard',            lbl:'Fuel on Board (lb)'},
+  {key:'currentAlt',             lbl:'Current Altitude (ft)'},
+  {key:'distanceToStation',      lbl:'Distance to Station (nm)'},
+  {key:'distanceHomeFromStation',lbl:'Distance Station → Home (nm)'},
+  {key:'transitHeadwind',        lbl:'Transit Headwind (kts, +head/−tail)'},
+  {key:'stationHeadwind',        lbl:'Station Headwind (kts)'},
+  {key:'rtbHeadwind',            lbl:'RTB Headwind (kts)'},
+];
+
+function buildMF(){
+  const w=el('mission-form'); w.innerHTML='';
+  MF.forEach(f=>{
+    const d=document.createElement('div'); d.className='fld';
+    d.innerHTML=`<label>${f.lbl}</label><input type="number" id="mf-${f.key}" value="${M[f.key]}" inputmode="decimal">`;
+    w.appendChild(d);
+    d.querySelector('input').addEventListener('input',e=>{M[f.key]=Number(e.target.value)||0;syncSliders();render();});
+  });
+}
+buildMF();
+function syncMF(){MF.forEach(f=>{const i=el('mf-'+f.key);if(i)i.value=M[f.key];});}
+
+// ── CONFIG FORM ──
+const CF=[
+  {key:'takeoffGW',   lbl:'Takeoff Gross Weight (lb)'},
+  {key:'emptyWeight', lbl:'Approx Empty Weight (lb)'},
+  {key:'reserveFuel', lbl:'Reserve / Min Landing Fuel (lb)'},
+  {key:'stationAlt',  lbl:'Station Altitude (ft)'},
+  {key:'transitAlt',  lbl:'Transit / RTB Altitude (ft)'},
+];
+function buildCF(){
+  const w=el('config-form'); w.innerHTML='';
+  CF.forEach(f=>{
+    const d=document.createElement('div'); d.className='fld';
+    d.innerHTML=`<label>${f.lbl}</label><input type="number" id="cf-${f.key}" value="${C[f.key]}" inputmode="decimal">`;
+    w.appendChild(d);
+    d.querySelector('input').addEventListener('input',e=>{C[f.key]=Number(e.target.value)||0;save();render();});
+  });
+}
+buildCF();
+
+// ── TABLES ──
+function buildTbl(wrapId,profile,dataKey){
+  const wrap=el(wrapId); if(!wrap) return;
+  const t=activeTables(), dat=t[profile][dataKey];
+  const isRoot=(wrapId==='range-burn-wrap');
+  let h='<table><thead><tr><th>ALT↓/GW→</th>';
+  t.weights.forEach((w,j)=>{
+    h+=isRoot?`<th><input type="number" value="${w}" data-wt="${j}" class="wi" inputmode="decimal"></th>`:`<th>${fmt(w)}</th>`;
+  });
+  h+='</tr></thead><tbody>';
+  t.altitudes.forEach((a,i)=>{
+    h+='<tr>';
+    h+=isRoot?`<td style="background:var(--bg-2)"><input type="number" value="${a}" data-alt="${i}" class="ai" inputmode="decimal"></td>`
+             :`<td style="background:var(--bg-2);color:var(--text-dim)">${fmt(a)}</td>`;
+    t.weights.forEach((_,j)=>{
+      h+=`<td><input type="number" value="${dat[i][j]}" data-p="${profile}" data-dk="${dataKey}" data-i="${i}" data-j="${j}" class="ci" inputmode="decimal"></td>`;
+    });
+    h+='</tr>';
+  });
+  h+='</tbody></table>';
+  wrap.innerHTML=h;
+  if(isRoot){
+    wrap.querySelectorAll('.ai').forEach(i=>i.addEventListener('change',e=>{activeTables().altitudes[+e.target.dataset.alt]=Number(e.target.value)||0;save();rebuildTbls();render();}));
+    wrap.querySelectorAll('.wi').forEach(i=>i.addEventListener('change',e=>{activeTables().weights[+e.target.dataset.wt]=Number(e.target.value)||0;save();rebuildTbls();render();}));
+  }
+  wrap.querySelectorAll('.ci').forEach(i=>i.addEventListener('change',e=>{
+    const{p,dk,i:ri,j:ci2}=e.target.dataset;
+    activeTables()[p][dk][+ri][+ci2]=Number(e.target.value)||0;
+    save();render();
+  }));
+}
+
+function rebuildTbls(){
+  buildTbl('range-burn-wrap','range','burn');
+  buildTbl('range-tas-wrap', 'range','tas');
+  buildTbl('end-burn-wrap',  'endurance','burn');
+  buildTbl('end-tas-wrap',   'endurance','tas');
+  buildTbl('spd-burn-wrap',  'speed','burn');
+  buildTbl('spd-tas-wrap',   'speed','tas');
+  buildClimbTbl();
+}
+
+function buildClimbTbl(){
+  const wrap=el('climb-table-wrap'); if(!wrap) return;
+  const t=activeTables();
+  const cl=t.climb||{weights:[8000,9000,10000,10500],fuel:[160,180,200,212],time:[0.33,0.35,0.37,0.38]};
+  if(!t.climb) t.climb=cl;
+  let h='<table><thead><tr><th style="text-align:left">GW (lb)</th><th>Climb Fuel (lb)</th><th>Climb Time (hrs)</th></tr></thead><tbody>';
+  cl.weights.forEach((w,j)=>{
+    h+=`<tr>
+      <td style="background:var(--bg-2)"><input type="number" value="${w}" data-cj="${j}" class="cwt-inp" inputmode="decimal"></td>
+      <td><input type="number" value="${cl.fuel[j]}" data-cj="${j}" class="cfuel-inp" inputmode="decimal"></td>
+      <td><input type="number" step="0.01" value="${cl.time[j]}" data-cj="${j}" class="ctime-inp" inputmode="decimal"></td>
+    </tr>`;
+  });
+  h+='</tbody></table>';
+  wrap.innerHTML=h;
+  wrap.querySelectorAll('.cwt-inp').forEach(i=>i.addEventListener('change',e=>{activeTables().climb.weights[+e.target.dataset.cj]=Number(e.target.value)||0;save();render();}));
+  wrap.querySelectorAll('.cfuel-inp').forEach(i=>i.addEventListener('change',e=>{activeTables().climb.fuel[+e.target.dataset.cj]=Number(e.target.value)||0;save();render();}));
+  wrap.querySelectorAll('.ctime-inp').forEach(i=>i.addEventListener('change',e=>{activeTables().climb.time[+e.target.dataset.cj]=Number(e.target.value)||0;save();render();}));
+}
+rebuildTbls();
+
+el('reset-tables-btn').addEventListener('click',()=>{
+  const label=C.aircraftType==='bigwing'?'Big Wing':'Standard Wing';
+  if(confirm(`Reset ${label} tables to defaults?`)){
+    C.tablesets[C.aircraftType]=JSON.parse(JSON.stringify(
+      C.aircraftType==='bigwing'?DTBL_BIGWING:DTBL_STANDARD
+    ));
+    save();rebuildTbls();render();
+  }
+});
+
+// ── AIRCRAFT TYPE SELECTOR ──
+const atSel=el('aircraft-type');
+if(atSel){
+  atSel.value=C.aircraftType||'standard';
+  atSel.addEventListener('change',e=>{
+    C.aircraftType=e.target.value;
+    save(); rebuildTbls(); render();
+    const ab=el('ac-type-badge'); if(ab){ab.textContent=e.target.value==='bigwing'?'BIG WING':'STD WING';}
+  });
+}
+// ── OBSERVED LISTENERS ──
+['obs-phase','obs-ff','obs-tas','obs-gw'].forEach(id=>{
+  const e=el(id); if(e) e.addEventListener('input',()=>render());
+});
+
+// ── EXPORT / IMPORT ──
+function toast(){const t=el('save-toast');t.style.opacity='1';setTimeout(()=>t.style.opacity='0',2000);}
+el('btn-export').addEventListener('click',()=>{
+  const b=new Blob([JSON.stringify(C,null,2)],{type:'application/json'});
+  const u=URL.createObjectURL(b),a=document.createElement('a');
+  a.href=u;a.download='mq9_fuel_config.json';a.click();URL.revokeObjectURL(u);toast();
+});
+el('btn-import').addEventListener('click',()=>el('file-import').click());
+el('file-import').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    try{
+      const imp=JSON.parse(ev.target.result);
+      C={...DCFG,...imp};
+      if(!C.tablesets){
+        C.tablesets={
+          standard:imp.tables||JSON.parse(JSON.stringify(DTBL_STANDARD)),
+          bigwing:JSON.parse(JSON.stringify(DTBL_BIGWING)),
+        };
+        delete C.tables;
+      }
+      if(!C.tablesets.standard)C.tablesets.standard=JSON.parse(JSON.stringify(DTBL_STANDARD));
+      if(!C.tablesets.bigwing)C.tablesets.bigwing=JSON.parse(JSON.stringify(DTBL_BIGWING));
+      if(!C.aircraftType)C.aircraftType='standard';
+      save();buildCF();rebuildTbls();
+      el('callsign-input').value=C.callsign;
+      const atSel2=el('aircraft-type');if(atSel2)atSel2.value=C.aircraftType;
+      render();toast();
+    }catch(err){alert('Import failed — invalid config file.');}
+  };
+  r.readAsText(f);e.target.value='';
+});
+
+render();
+// Init aircraft type UI
+(()=>{const ab=el('ac-type-badge');if(ab)ab.textContent=C.aircraftType==='bigwing'?'BIG WING':'STD WING';})();
+</script>
+</body>
+</html>
